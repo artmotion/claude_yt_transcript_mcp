@@ -3,12 +3,15 @@ FROM docker.io/library/golang:1.27-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751
 # v2.11.5, voller Commit-Hash = Inhalt durch Git geprüft
 ADD https://github.com/sigbit/mcp-auth-proxy.git#54220d9811390a37f65104d2372a228cdb7b3fe2 /src
 WORKDIR /src
-# go.sum plus Go-Checksummen-Datenbank prüfen alle Module.
-ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly
-RUN go mod download && go mod verify
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local
+# v2.11.5 zieht golang.org/x/net mit sechs bekannten Schwachstellen. Sobald ein neues
+# Release das selbst behebt, kann diese Zeile weg.
+# Alle Module werden gegen go.sum bzw. die Go-Checksummen-Datenbank geprüft.
+RUN go get golang.org/x/net@v0.64.0 && go mod tidy && go mod verify
 RUN go build -trimpath -ldflags "-w -s" -o /out/mcp-auth-proxy .
-# Bricht ab, wenn eine bekannte Schwachstelle im Code wirklich erreichbar ist.
-RUN go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+RUN go test ./pkg/auth/... ./pkg/idp/... ./pkg/proxy/... ./pkg/repository/...
+COPY check_vulns.sh /tmp/check_vulns.sh
+RUN sh /tmp/check_vulns.sh
 
 FROM docker.io/library/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 RUN apt-get update \
