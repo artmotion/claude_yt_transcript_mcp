@@ -92,37 +92,53 @@ authorize = server["authorization_endpoint"]
 _, headers, _ = call(f"{authorize}?{urllib.parse.urlencode(query)}")
 check("ohne PKCE kein Code", "code=" not in (headers["Location"] or ""), headers["Location"])
 query |= {"code_challenge": challenge.decode(), "code_challenge_method": "S256"}
-status, headers, body = call(f"{authorize}?{urllib.parse.urlencode(query)}")
-consent = headers["Location"]
-check("Freigabe gestartet", status == 302 and consent.startswith("/.idp/auth/"), body)
+target = f"{authorize}?{urllib.parse.urlencode(query)}"
+
+
+def start():
+    status, headers, body = call(target)
+    check(
+        "Freigabe gestartet", status == 302 and headers["Location"].startswith("/.idp/auth/"), body
+    )
+    return headers["Location"]
+
+
+def approve(consent):
+    location = call(consent, {}, form=True)[1]["Location"]
+    check("Code nur an registrierte URL", location.startswith(CALLBACK), location)
+    return urllib.parse.parse_qs(urllib.parse.urlsplit(location).query)["code"][0]
+
+
+def redeem(code, verifier):
+    grant = {
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": CALLBACK,
+        "client_id": client,
+        "code_verifier": verifier,
+    }
+    return call(server["token_endpoint"], grant, form=True)
+
+
+consent = start()
 _, headers, _ = call(consent)
 check("Freigabe verlangt Login", headers["Location"].startswith("/.auth/login"), consent)
-
 status, _, _ = call("/.auth/login", {"password": "falsch"}, form=True)
 check("falsches Passwort abgelehnt", status == 400, status)
-status, _, _ = call(consent, {}, form=True)
-check("nach falschem Passwort weiter gesperrt", status == 302, status)
+_, headers, _ = call(consent, {}, form=True)
+check("nach falschem Passwort weiter gesperrt", headers["Location"].startswith("/.auth/login"))
 status, headers, _ = call("/.auth/login", {"password": PASSWORD, "rd": consent}, form=True)
 check("Login", status == 302 and headers["Location"] == consent, headers["Location"])
-_, _, body = call(consent)
-check("Freigabeseite zeigt Ziel", CALLBACK in body, body)
-_, headers, _ = call(consent, {}, form=True)
-code = urllib.parse.parse_qs(urllib.parse.urlsplit(headers["Location"]).query)["code"][0]
-check("Code nur an registrierte URL", headers["Location"].startswith(CALLBACK))
+check("Freigabeseite zeigt Ziel", CALLBACK in call(consent)[2])
 
-cookies.clear()
-grant = {
-    "grant_type": "authorization_code",
-    "code": code,
-    "redirect_uri": CALLBACK,
-    "client_id": client,
-}
-status, _, body = call(server["token_endpoint"], {**grant, "code_verifier": "x" * 64}, form=True)
+status, _, body = redeem(approve(consent), "x" * 64)
 check("falscher PKCE-Verifier abgelehnt", status >= 400, body)
-status, _, body = call(server["token_endpoint"], {**grant, "code_verifier": verifier}, form=True)
+code = approve(start())
+status, _, body = redeem(code, verifier)
 check("Token erhalten", status == 200, body)
 tokens = json.loads(body)
 token = tokens["access_token"]
+cookies.clear()
 
 status, _, body = mcp(token, "tools/list")
 check("Tools über OAuth erreichbar", status == 200 and "get_transcript" in body, (status, body))
@@ -142,4 +158,5 @@ renew = {
 status, _, body = call(server["token_endpoint"], renew, form=True)
 check("Token-Erneuerung", status == 200, body)
 check("Refresh-Token rotiert", json.loads(body)["refresh_token"] != tokens["refresh_token"])
+check("Code nur einmal gültig", redeem(code, verifier)[0] >= 400)
 print("OAuth-Ablauf vollständig")
