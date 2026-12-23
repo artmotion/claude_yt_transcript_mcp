@@ -22,7 +22,11 @@ MAX_SUBTITLE_BYTES = 20 * 1024 * 1024
 # Reihenfolge zählt: "Sign in to confirm" kommt bei Alter und Bot-Check vor.
 _PATTERNS = (
     ("age_restricted", ("confirm your age", "age-restricted", "inappropriate for some users")),
-    ("bot_check", ("not a bot", "http error 429", "too many requests", "try again later")),
+    (
+        "bot_check",
+        # Letzteres schickt YouTube gesperrten IPs, auch wenn das Video existiert.
+        ("not a bot", "http error 429", "too many requests", "this content isn't available"),
+    ),
     ("members_only", ("members-only", "members only", "join this channel", "available to this ch")),
     ("private", ("private video", "video is private")),
     ("live_in_progress", ("live event will begin", "premieres in", "premiere will begin")),

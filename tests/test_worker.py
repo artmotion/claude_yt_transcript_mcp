@@ -86,6 +86,7 @@ def test_findings(fake, changes, code):
         ("Join this channel to get access to members-only content", "members_only"),
         ("This live event will begin in 3 hours", "live_in_progress"),
         ("Video unavailable", "unavailable"),
+        ("Video unavailable. This content isn\u2019t available", "bot_check"),
         ("irgendwas", "upstream_error"),
     ],
 )
