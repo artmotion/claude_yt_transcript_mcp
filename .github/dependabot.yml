@@ -19,6 +19,11 @@ updates:
     directories: ["/containers/*"]
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    # Node bleibt auf der LTS-Linie (24). Dependabot kennt kein LTS, darum sind neue
+    # Hauptversionen gesperrt. Den Wechsel auf die nächste gerade LTS-Version von Hand machen.
+    ignore:
+      - dependency-name: "library/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose
     directory: "/"
     schedule: { interval: weekly }
