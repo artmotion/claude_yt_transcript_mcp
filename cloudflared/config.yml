@@ -1,0 +1,12 @@
+# Tunnel-ID kommt aus .env, die Zugangsdaten aus credentials.json (nicht im Repo).
+# Nach außen gehen nur der MCP-Endpunkt und die Pfade für den OAuth-Ablauf.
+ingress:
+  - path: ^/mcp$
+    service: http://auth-proxy:8080
+  - path: ^/\.well-known/(oauth-protected-resource(/mcp)?|oauth-authorization-server|jwks\.json)$
+    service: http://auth-proxy:8080
+  - path: ^/\.idp/(auth(/[A-Za-z0-9_-]+)?|token|register)$
+    service: http://auth-proxy:8080
+  - path: ^/\.auth/(login|logout)$
+    service: http://auth-proxy:8080
+  - service: http_status:404
