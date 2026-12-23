@@ -1,0 +1,94 @@
+# YouTube -> MCP -> OAuth-Proxy -> Cloudflare Tunnel -> Claude
+# Einrichtung: README.md. Bauen: _build.bat, starten: _start.bat
+name: mcp_yt_transcript
+
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: [/tmp]
+  pids_limit: 256
+  restart: unless-stopped
+
+services:
+  yt-transcript-mcp:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: containers/mcp/Dockerfile
+    image: localhost/yt_transcript_mcp:latest
+    init: true
+    environment:
+      POT_PROVIDER_URL: http://pot-provider:4416
+      HTTPS_PROXY: http://egress-proxy:3128
+      ALLOWED_HOSTS: yt-transcript-mcp:8010
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      MAX_VIDEO_SECONDS: ${MAX_VIDEO_SECONDS:-}
+    volumes:
+      - ./data/cache:/data
+    depends_on: [pot-provider, egress-proxy]
+    networks: [backend, sources]
+    mem_limit: 1g
+
+  pot-provider:
+    <<: *hardening
+    build: ./containers/pot_provider
+    image: localhost/yt_transcript_pot_provider:latest
+    init: true
+    environment:
+      HTTPS_PROXY: http://egress-proxy:3128
+    depends_on: [egress-proxy]
+    networks: [sources]
+    mem_limit: 768m
+
+  egress-proxy:
+    <<: *hardening
+    build: ./containers/egress_proxy
+    image: localhost/yt_transcript_egress_proxy:latest
+    networks: [sources, egress]
+    mem_limit: 256m
+
+  auth-proxy:
+    <<: *hardening
+    build: ./containers/auth_proxy
+    image: localhost/yt_transcript_auth_proxy:latest
+    command: ["http://yt-transcript-mcp:8010"]
+    environment:
+      EXTERNAL_URL: https://${PUBLIC_HOST:?in .env setzen}
+      PASSWORD: ${PROXY_PASSWORD:?in .env setzen}
+      HTTP_STREAMING_ONLY: "true"
+      CONSENT_TITLE: YouTube Transcript MCP
+      CONSENT_DESCRIPTION: Nur freigeben, wenn du die Verbindung gerade selbst gestartet hast.
+    volumes:
+      # OAuth-Clients, Tokens und Signierschlüssel: nicht teilen, nicht einchecken
+      - ./data/proxy:/data
+    depends_on: [yt-transcript-mcp]
+    networks: [frontend, backend]
+    mem_limit: 256m
+
+  cloudflared:
+    <<: *hardening
+    image: docker.io/cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --config
+      - /etc/cloudflared/config.yml
+      - run
+      - --credentials-file
+      - /etc/cloudflared/credentials.json
+      - ${TUNNEL_ID:?in .env setzen}
+    volumes:
+      - ./cloudflared:/etc/cloudflared:ro
+    depends_on: [auth-proxy]
+    networks: [frontend, tunnel]
+    mem_limit: 256m
+
+# internal = kein Weg ins Internet und keiner ins Heimnetz
+networks:
+  frontend: { internal: true }   # cloudflared <-> auth-proxy
+  backend: { internal: true }    # auth-proxy <-> MCP-Server
+  sources: { internal: true }    # MCP-Server, PO-Provider <-> egress-proxy
+  egress: {}                     # nur egress-proxy
+  tunnel: {}                     # nur cloudflared
