@@ -1,7 +1,7 @@
 # PO-Token-Provider (Brainicism/bgutil-ytdlp-pot-provider), Eigenbau auf Debian trixie.
 # Führt fremdes BotGuard-JavaScript von Google aus: keine Secrets, keine Volumes.
 # Version muss zum Python-Plugin bgutil-ytdlp-pot-provider in uv.lock passen.
-FROM docker.io/library/node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS source
+FROM docker.io/library/node:25-trixie-slim@sha256:aabbe39553d15ede8a97cc60c9e1a97034ff772afcf696ea42b94e7f5f2ec71b AS source
 # 2.0.2, voller Commit-Hash = Inhalt durch Git geprüft
 ADD https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git#26475e9d3665b972c4aeb83b4dbaafcf64b88438:server /src
 
@@ -16,7 +16,7 @@ COPY package.json package-lock.json /src/
 WORKDIR /src
 RUN npm ci --ignore-scripts --no-audit --no-fund && npx --no-install tsc
 
-FROM docker.io/library/node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
+FROM docker.io/library/node:25-trixie-slim@sha256:aabbe39553d15ede8a97cc60c9e1a97034ff772afcf696ea42b94e7f5f2ec71b
 RUN apt-get update \
  && apt-get -y upgrade \
  && rm -rf /var/lib/apt/lists/* /usr/local/lib/node_modules /opt/yarn* \
