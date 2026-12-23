@@ -9,7 +9,8 @@ ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 # Alle Module werden gegen go.sum bzw. die Go-Checksummen-Datenbank geprüft.
 RUN go get golang.org/x/net@v0.64.0 && go mod tidy && go mod verify
 RUN go build -trimpath -ldflags "-w -s" -o /out/mcp-auth-proxy .
-RUN go test ./pkg/auth/... ./pkg/idp/... ./pkg/proxy/... ./pkg/repository/...
+# CGO nur für die Tests: sie prüfen auch SQLite, das wir nicht verwenden.
+RUN CGO_ENABLED=1 go test ./pkg/auth/... ./pkg/idp/... ./pkg/proxy/... ./pkg/repository/... > /tmp/test.txt 2>&1 || { grep -A5 -e "--- FAIL" /tmp/test.txt; exit 1; }
 COPY check_vulns.sh /tmp/check_vulns.sh
 RUN sh /tmp/check_vulns.sh
 
